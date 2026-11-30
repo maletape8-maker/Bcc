@@ -36,8 +36,21 @@ jobs:
           curl -L -A "Mozilla/5.0" -o game.ipa "$URL"
           unzip -q game.ipa -d ipa
           APP=$(ls -d ipa/Payload/*.app | head -n 1)
-          cp "$APP/Frameworks/UnityFramework.framework/UnityFramework" binaire
-          cp "$APP/Data/Managed/Metadata/global-metadata.dat" metadata.dat
+          echo "App : $APP"
+          ls "$APP" | head -n 40
+          # Jeux récents : binaire dans UnityFramework. Jeux plus anciens : dans l'exécutable principal.
+          if [ -f "$APP/Frameworks/UnityFramework.framework/UnityFramework" ]; then
+            BIN="$APP/Frameworks/UnityFramework.framework/UnityFramework"
+          else
+            EXE=$(/usr/bin/plutil -extract CFBundleExecutable raw "$APP/Info.plist" 2>/dev/null || true)
+            [ -z "$EXE" ] && EXE=$(basename "$APP" .app)
+            BIN="$APP/$EXE"
+          fi
+          META=$(find "$APP" -name "global-metadata.dat" | head -n 1)
+          echo "Binaire : $BIN"
+          echo "Metadata : $META"
+          cp "$BIN" binaire
+          cp "$META" metadata.dat
           ls -la binaire metadata.dat
 
       - name: Compiler Il2CppDumper

@@ -1,0 +1,57 @@
+name: IL2CPP Dump
+
+# Mode d'emploi (tout se fait depuis le navigateur du téléphone) :
+# 1. Mets ton .ipa sur MediaFire (ou en pièce jointe d'une Release GitHub).
+# 2. Copie le lien MediaFire.
+# 3. Actions -> IL2CPP Dump -> Run workflow, colle le lien dans "ipa_url".
+# 4. Télécharge l'artefact "il2cpp-dump" : dump.cs contient toutes les classes
+#    et fonctions du jeu (speed, coin, etc.), plus recherche.txt.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Lien direct vers le .ipa"
+        required: true
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      - name: Télécharger et extraire l'IPA
+        run: |
+          URL="${{ github.event.inputs.ipa_url }}"
+          if echo "$URL" | grep -q "mediafire.com"; then
+            # Un lien MediaFire est une page web : on en extrait le vrai lien de téléchargement
+            DIRECT=$(curl -sL -A "Mozilla/5.0" "$URL" | grep -oE 'https://download[^"]+' | head -n 1)
+            echo "Lien direct trouvé : $DIRECT"
+            URL="$DIRECT"
+          fi
+          curl -L -A "Mozilla/5.0" -o game.ipa "$URL"
+          unzip -q game.ipa -d ipa
+          APP=$(ls -d ipa/Payload/*.app | head -n 1)
+          cp "$APP/Frameworks/UnityFramework.framework/UnityFramework" binaire
+          cp "$APP/Data/Managed/Metadata/global-metadata.dat" metadata.dat
+          ls -la binaire metadata.dat
+
+      - name: Compiler Il2CppDumper
+        run: |
+          git clone --depth 1 https://github.com/Perfare/Il2CppDumper.git dumper
+          dotnet build dumper/Il2CppDumper/Il2CppDumper.csproj -c Release -o dumper-bin
+
+      - name: Lancer le dump
+        run: |
+          mkdir out
+          echo "" | dotnet dumper-bin/Il2CppDumper.dll binaire metadata.dat out/ || true
+          grep -niE "speed|coin" out/dump.cs > out/recherche.txt || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: il2cpp-dump
+          path: out
